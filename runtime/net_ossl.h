@@ -68,6 +68,7 @@ struct net_ossl_s {
                              * set to 1 and changed to 0 after the first report. It is changed back to 1 after
                              * one successful authentication. */
         int bSANpriority; /* if true, we do stricter checking (if any SAN present we do not check CN) */
+        int bLookupCRLs; /* if true, attempt to fetch/load CRLs from CDPs in certificates */
         /* Open SSL objects */
         BIO *bio; /* OpenSSL main BIO obj */
         int ctx_is_copy;

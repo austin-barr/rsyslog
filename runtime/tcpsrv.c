@@ -1517,6 +1517,7 @@ static rsRetVal tcpsrvConstructFinalize(tcpsrv_t *pThis) {
     CHKiRet(netstrms.SetDrvrMode(pThis->pNS, pThis->iDrvrMode));
     CHKiRet(netstrms.SetDrvrCheckExtendedKeyUsage(pThis->pNS, pThis->DrvrChkExtendedKeyUsage));
     CHKiRet(netstrms.SetDrvrPrioritizeSAN(pThis->pNS, pThis->DrvrPrioritizeSan));
+    CHKiRet(netstrms.SetDrvrLookupCRLs(pThis->pNS, pThis->DrvrLookupCRLs));
     CHKiRet(netstrms.SetDrvrTlsVerifyDepth(pThis->pNS, pThis->DrvrTlsVerifyDepth));
     if (pThis->pszDrvrAuthMode != NULL) CHKiRet(netstrms.SetDrvrAuthMode(pThis->pNS, pThis->pszDrvrAuthMode));
     /* Call SetDrvrPermitExpiredCerts required
@@ -1901,6 +1902,14 @@ static rsRetVal SetDrvrPrioritizeSAN(tcpsrv_t *pThis, int prioritizeSan) {
     RETiRet;
 }
 
+/* Attempt to lookup CRLs from CRL distribution points */
+static rsRetVal SetDrvrLookupCRLs(tcpsrv_t *pThis, int lookupCRLs) {
+    DEFiRet;
+    ISOBJ_TYPE_assert(pThis, tcpsrv);
+    pThis->DrvrLookupCRLs = lookupCRLs;
+    RETiRet;
+}
+
 /* set the driver Set the driver tls  verifyDepth -- alorbach, 2019-12-20 */
 static rsRetVal SetDrvrTlsVerifyDepth(tcpsrv_t *pThis, int verifyDepth) {
     DEFiRet;
@@ -2041,6 +2050,7 @@ BEGINobjQueryInterface(tcpsrv)
     pIf->SetPreserveCase = SetPreserveCase;
     pIf->SetDrvrCheckExtendedKeyUsage = SetDrvrCheckExtendedKeyUsage;
     pIf->SetDrvrPrioritizeSAN = SetDrvrPrioritizeSAN;
+    pIf->SetDrvrLookupCRLs = SetDrvrLookupCRLs;
     pIf->SetDrvrTlsVerifyDepth = SetDrvrTlsVerifyDepth;
     pIf->SetSynBacklog = SetSynBacklog;
     pIf->SetNumWrkr = SetNumWrkr;

@@ -91,6 +91,7 @@ typedef struct _instanceData {
     int iStrmDrvrMode;
     int iStrmDrvrExtendedCertCheck; /* verify also purpose OID in certificate extended field */
     int iStrmDrvrSANPreference; /* ignore CN when any SAN set */
+    int iStrmDrvrLookupCRLs; /* attempt to lookup CRLs from CRL distribution points */
     int iStrmTlsVerifyDepth; /**< Verify Depth for certificate chains */
     const uchar *pszStrmDrvrCAFile;
     const uchar *pszStrmDrvrCRLFile;
@@ -232,6 +233,7 @@ static struct cnfparamdescr actpdescr[] = {
     {"streamdriver.permitexpiredcerts", eCmdHdlrGetWord, 0},
     {"streamdriver.CheckExtendedKeyPurpose", eCmdHdlrBinary, 0},
     {"streamdriver.PrioritizeSAN", eCmdHdlrBinary, 0},
+    {"streamdriver.LookupCRLs", eCmdHdlrBinary, 0},
     {"streamdriver.TlsVerifyDepth", eCmdHdlrPositiveInt, 0},
     {"streamdriver.cafile", eCmdHdlrString, 0},
     {"streamdriver.crlfile", eCmdHdlrString, 0},
@@ -915,6 +917,7 @@ static rsRetVal TCPSendInitTarget(targetData_t *const pTarget) {
         CHKiRet(netstrm.SetDrvrMode(pTarget->pNetstrm, pData->iStrmDrvrMode));
         CHKiRet(netstrm.SetDrvrCheckExtendedKeyUsage(pTarget->pNetstrm, pData->iStrmDrvrExtendedCertCheck));
         CHKiRet(netstrm.SetDrvrPrioritizeSAN(pTarget->pNetstrm, pData->iStrmDrvrSANPreference));
+        CHKiRet(netstrm.SetDrvrLookupCRLs(pTarget->pNetstrm, pData->iStrmDrvrLookupCRLs));
         CHKiRet(netstrm.SetDrvrTlsVerifyDepth(pTarget->pNetstrm, pData->iStrmTlsVerifyDepth));
         /* now set optional params, but only if they were actually configured */
         if (pData->pszStrmDrvrAuthMode != NULL) {
@@ -1495,6 +1498,7 @@ static void setInstParamDefaults(instanceData *pData) {
     pData->iStrmDrvrMode = 0;
     pData->iStrmDrvrExtendedCertCheck = 0;
     pData->iStrmDrvrSANPreference = 0;
+    pData->iStrmDrvrLookupCRLs = 0;
     pData->iStrmTlsVerifyDepth = 0;
     pData->pszStrmDrvrCAFile = NULL;
     pData->pszStrmDrvrCRLFile = NULL;
@@ -1673,6 +1677,8 @@ BEGINnewActInst
             pData->iStrmDrvrExtendedCertCheck = pvals[i].val.d.n;
         } else if (!strcmp(actpblk.descr[i].name, "streamdriver.PrioritizeSAN")) {
             pData->iStrmDrvrSANPreference = pvals[i].val.d.n;
+        } else if (!strcmp(actpblk.descr[i].name, "streamdriver.LookupCRLs")) {
+            pData->iStrmDrvrLookupCRLs = pvals[i].val.d.n;
         } else if (!strcmp(actpblk.descr[i].name, "streamdriver.TlsVerifyDepth")) {
             if (pvals[i].val.d.n >= 2) {
                 pData->iStrmTlsVerifyDepth = pvals[i].val.d.n;

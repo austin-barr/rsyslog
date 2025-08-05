@@ -36,6 +36,7 @@ struct netstrms_s {
         uchar *pszDrvrAuthMode; /**< current driver authentication mode */
         int DrvrChkExtendedKeyUsage; /**< if true, verify extended key usage in certs */
         int DrvrPrioritizeSan; /**< if true, perform stricter checking of names in certs */
+        int DrvrLookupCRLs; /**< if true, attempt to lookup CRLs from CRL distribution points */
         int DrvrVerifyDepth; /**< Verify Depth for certificate chains */
         uchar *pszDrvrPermitExpiredCerts;
         const uchar *pszDrvrCAFile;
@@ -88,8 +89,12 @@ BEGINinterface(netstrms) /* name must also be changed in ENDinterface macro! */
     /* v4 */
     rsRetVal (*SetSynBacklog)(netstrms_t *pThis, const int);
 
+    /* v5 */
+    rsRetVal (*SetDrvrLookupCRLs)(netstrms_t *pThis, const int);
+    int (*GetDrvrLookupCRLs)(netstrms_t *pThis);
+
 ENDinterface(netstrms)
-#define netstrmsCURR_IF_VERSION 4 /* increment whenever you change the interface structure! */
+#define netstrmsCURR_IF_VERSION 5 /* increment whenever you change the interface structure! */
 
 /* prototypes */
 PROTOTYPEObj(netstrms);

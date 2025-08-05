@@ -90,8 +90,11 @@ BEGINinterface(nsd) /* name must also be changed in ENDinterface macro! */
     rsRetVal (*GetRemotePort)(nsd_t *pThis, int *);
     rsRetVal (*FmtRemotePortStr)(const int port, uchar *const buf, const size_t len);
 
+    /* v18 - Lookup CRLs */
+    rsRetVal (*SetLookupCRLs)(nsd_t *pThis, int lookupCRLs);
+
 ENDinterface(nsd)
-#define nsdCURR_IF_VERSION 17 /* increment whenever you change the interface structure! */
+#define nsdCURR_IF_VERSION 18 /* increment whenever you change the interface structure! */
     /* interface version 4 added GetRemAddr()
      * interface version 5 added EnableKeepAlive() -- rgerhards, 2009-06-02
      * interface version 6 changed return of CheckConnection from void to rsRetVal -- alorbach, 2012-09-06

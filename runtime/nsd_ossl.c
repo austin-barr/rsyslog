@@ -970,6 +970,7 @@ static rsRetVal AcceptConnReq(nsd_t *pNsd, nsd_t **ppNew, char *const connInfo) 
     pNew->permitExpiredCerts = pThis->permitExpiredCerts;
     pNew->pNetOssl->pPermPeers = pThis->pNetOssl->pPermPeers;
     pNew->pNetOssl->bSANpriority = pThis->pNetOssl->bSANpriority;
+    pNew->pNetOssl->bLookupCRLs = pThis->pNetOssl->bLookupCRLs;
     pNew->DrvrVerifyDepth = pThis->DrvrVerifyDepth;
     pNew->gnutlsPriorityString = pThis->gnutlsPriorityString;
     pNew->pNetOssl->ctx = pThis->pNetOssl->ctx;
@@ -1361,6 +1362,28 @@ finalize_it:
     RETiRet;
 }
 
+/* Set the CRL lookup behavior
+ * 0 - Do not lookup CRLs from CRL distribution points in certificates
+ * 1 - Do attempt to lookup CRLs from CDPs
+ */
+static rsRetVal SetLookupCRLs(nsd_t *pNsd, int lookupCRLs) {
+    DEFiRet;
+    nsd_ossl_t *pThis = (nsd_ossl_t *)pNsd;
+
+    ISOBJ_TYPE_assert((pThis), nsd_ossl);
+    if (lookupCRLs != 0 && lookupCRLs != 1) {
+        LogError(0, RS_RET_VALUE_NOT_SUPPORTED,
+                 "Error: driver LookupCRLs %d "
+                 "not supported by ossl netstream driver",
+                 lookupCRLs);
+        ABORT_FINALIZE(RS_RET_VALUE_NOT_SUPPORTED);
+    }
+
+    pThis->pNetOssl->bLookupCRLs = lookupCRLs;
+
+finalize_it:
+    RETiRet;
+}
 
 static rsRetVal SetTlsCAFile(nsd_t *pNsd, const uchar *const caFile) {
     DEFiRet;
@@ -1461,6 +1484,7 @@ BEGINobjQueryInterface(nsd_ossl)
     pIf->SetGnutlsPriorityString = SetGnutlsPriorityString; /* we don't NEED this interface! */
     pIf->SetCheckExtendedKeyUsage = SetCheckExtendedKeyUsage; /* we don't NEED this interface! */
     pIf->SetPrioritizeSAN = SetPrioritizeSAN;
+    pIf->SetLookupCRLs = SetLookupCRLs;
     pIf->SetTlsVerifyDepth = SetTlsVerifyDepth;
     pIf->SetTlsCAFile = SetTlsCAFile;
     pIf->SetTlsCRLFile = SetTlsCRLFile;

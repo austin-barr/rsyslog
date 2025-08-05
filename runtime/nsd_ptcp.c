@@ -170,6 +170,21 @@ static rsRetVal SetPrioritizeSAN(nsd_t __attribute__((unused)) * pNsd, int prior
 finalize_it:
     RETiRet;
 }
+/* Set the driver cert extended key usage check setting, for now it is empty wrapper.
+ * csiltala, 2025-08-05
+ */
+static rsRetVal SetLookupCRLs(nsd_t __attribute__((unused)) * pNsd, int lookupCRLs) {
+    DEFiRet;
+    if (lookupCRLs != 0) {
+        LogError(0, RS_RET_VALUE_NOT_SUPPORTED,
+                 "error: driver LookupCRLs %d "
+                 "not supported by ptcp netstream driver",
+                 lookupCRLs);
+        ABORT_FINALIZE(RS_RET_VALUE_NOT_SUPPORTED);
+    }
+finalize_it:
+    RETiRet;
+}
 
 /* Set the tls verify depth, not supported in ptcp.
  * alorbach, 2019-12-20
@@ -733,6 +748,7 @@ static rsRetVal ATTR_NONNULL(1, 3, 5) LstnInit(netstrms_t *const pNS,
         CHKiRet(pNS->Drvr.SetMode(pNewNsd, netstrms.GetDrvrMode(pNS)));
         CHKiRet(pNS->Drvr.SetCheckExtendedKeyUsage(pNewNsd, netstrms.GetDrvrCheckExtendedKeyUsage(pNS)));
         CHKiRet(pNS->Drvr.SetPrioritizeSAN(pNewNsd, netstrms.GetDrvrPrioritizeSAN(pNS)));
+        CHKiRet(pNS->Drvr.SetLookupCRLs(pNewNsd, netstrms.GetDrvrLookupCRLs(pNS)));
         CHKiRet(pNS->Drvr.SetTlsCAFile(pNewNsd, netstrms.GetDrvrTlsCAFile(pNS)));
         CHKiRet(pNS->Drvr.SetTlsCRLFile(pNewNsd, netstrms.GetDrvrTlsCRLFile(pNS)));
         CHKiRet(pNS->Drvr.SetTlsKeyFile(pNewNsd, netstrms.GetDrvrTlsKeyFile(pNS)));
@@ -1169,6 +1185,7 @@ BEGINobjQueryInterface(nsd_ptcp)
     pIf->SetKeepAliveTime = SetKeepAliveTime;
     pIf->SetCheckExtendedKeyUsage = SetCheckExtendedKeyUsage;
     pIf->SetPrioritizeSAN = SetPrioritizeSAN;
+    pIf->SetLookupCRLs = SetLookupCRLs;
     pIf->SetTlsVerifyDepth = SetTlsVerifyDepth;
     pIf->SetTlsCAFile = SetTlsCAFile;
     pIf->SetTlsCRLFile = SetTlsCRLFile;

@@ -341,6 +341,24 @@ static int GetDrvrPrioritizeSAN(netstrms_t *pThis) {
     return pThis->DrvrPrioritizeSan;
 }
 
+/* Set the CRL lookup policy
+ * csiltala, 2025-08-05
+ */
+static rsRetVal SetDrvrLookupCRLs(netstrms_t *pThis, int lookupCRLs) {
+    DEFiRet;
+    ISOBJ_TYPE_assert(pThis, netstrms);
+    pThis->DrvrLookupCRLs = lookupCRLs;
+    RETiRet;
+}
+
+/* Return the CRL lookup policy
+ * csiltala, 2025-08-05
+ */
+static int GetDrvrLookupCRLs(netstrms_t *pThis) {
+    ISOBJ_TYPE_assert(pThis, netstrms);
+    return pThis->DrvrLookupCRLs;
+}
+
 /* set the driver TlsVerifyDepth -- alorbach, 2019-12-20 */
 static rsRetVal SetDrvrTlsVerifyDepth(netstrms_t *pThis, int verifyDepth) {
     DEFiRet;
@@ -434,6 +452,8 @@ BEGINobjQueryInterface(netstrms)
     pIf->GetDrvrCheckExtendedKeyUsage = GetDrvrCheckExtendedKeyUsage;
     pIf->SetDrvrPrioritizeSAN = SetDrvrPrioritizeSAN;
     pIf->GetDrvrPrioritizeSAN = GetDrvrPrioritizeSAN;
+    pIf->SetDrvrLookupCRLs = SetDrvrLookupCRLs;
+    pIf->GetDrvrLookupCRLs = GetDrvrLookupCRLs;
     pIf->SetDrvrTlsVerifyDepth = SetDrvrTlsVerifyDepth;
     pIf->GetDrvrTlsVerifyDepth = GetDrvrTlsVerifyDepth;
     pIf->GetDrvrTlsCAFile = GetDrvrTlsCAFile;

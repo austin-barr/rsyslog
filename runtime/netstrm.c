@@ -246,6 +246,16 @@ finalize_it:
     RETiRet;
 }
 
+/* Attempt to lookup CRLs from CRL distribution points */
+static rsRetVal SetDrvrLookupCRLs(netstrm_t *pThis, int lookupCRLs) {
+    DEFiRet;
+    NULL_CHECK(pThis);
+    iRet = pThis->Drvr.SetLookupCRLs(pThis->pDrvrData, lookupCRLs);
+
+finalize_it:
+    RETiRet;
+}
+
 /* tls verify depth */
 static rsRetVal SetDrvrTlsVerifyDepth(netstrm_t *pThis, int verifyDepth) {
     DEFiRet;
@@ -478,6 +488,7 @@ BEGINobjQueryInterface(netstrm)
     pIf->SetGnutlsPriorityString = SetGnutlsPriorityString;
     pIf->SetDrvrCheckExtendedKeyUsage = SetDrvrCheckExtendedKeyUsage;
     pIf->SetDrvrPrioritizeSAN = SetDrvrPrioritizeSAN;
+    pIf->SetDrvrLookupCRLs = SetDrvrLookupCRLs;
     pIf->SetDrvrTlsVerifyDepth = SetDrvrTlsVerifyDepth;
     pIf->SetDrvrTlsCAFile = SetDrvrTlsCAFile;
     pIf->SetDrvrTlsCRLFile = SetDrvrTlsCRLFile;

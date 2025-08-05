@@ -155,6 +155,7 @@ struct instanceConf_s {
     uchar *gnutlsPriorityString;
     int iStrmDrvrExtendedCertCheck;
     int iStrmDrvrSANPreference;
+    int iStrmDrvrLookupCRLs;
     int iStrmTlsVerifyDepth;
     int bKeepAlive;
     int iKeepAliveIntvl;
@@ -174,6 +175,7 @@ struct modConfData_s {
     int iStrmDrvrMode; /* mode for stream driver, driver-dependent (0 mostly means plain tcp) */
     int iStrmDrvrExtendedCertCheck; /* verify also purpose OID in certificate extended field */
     int iStrmDrvrSANPreference; /* ignore CN when any SAN set */
+    int iStrmDrvrLookupCRLs; /* attempt to lookup CRLs from CRL distribution points */
     int iStrmTlsVerifyDepth; /**< Verify Depth for certificate chains */
     int iAddtlFrameDelim; /* addtl frame delimiter, e.g. for netscreen, default none */
     int maxFrameSize;
@@ -224,6 +226,7 @@ static struct cnfparamdescr modpdescr[] = {{"flowcontrol", eCmdHdlrBinary, 0},
                                            {"streamdriver.name", eCmdHdlrString, 0},
                                            {"streamdriver.CheckExtendedKeyPurpose", eCmdHdlrBinary, 0},
                                            {"streamdriver.PrioritizeSAN", eCmdHdlrBinary, 0},
+                                           {"streamdriver.LookupCRLs", eCmdHdlrBinary, 0},
                                            {"streamdriver.TlsVerifyDepth", eCmdHdlrPositiveInt, 0},
                                            {"streamdriver.cafile", eCmdHdlrString, 0},
                                            {"streamdriver.crlfile", eCmdHdlrString, 0},
@@ -263,6 +266,7 @@ static struct cnfparamdescr inppdescr[] = {{"port", eCmdHdlrString, CNFPARAM_REQ
                                            {"streamdriver.name", eCmdHdlrString, 0},
                                            {"streamdriver.CheckExtendedKeyPurpose", eCmdHdlrBinary, 0},
                                            {"streamdriver.PrioritizeSAN", eCmdHdlrBinary, 0},
+                                           {"streamdriver.LookupCRLs", eCmdHdlrBinary, 0},
                                            {"streamdriver.TlsVerifyDepth", eCmdHdlrPositiveInt, 0},
                                            {"streamdriver.cafile", eCmdHdlrString, 0},
                                            {"streamdriver.crlfile", eCmdHdlrString, 0},
@@ -374,6 +378,7 @@ static rsRetVal createInstance(instanceConf_t **pinst) {
     inst->iStrmDrvrMode = loadModConf->iStrmDrvrMode;
     inst->iStrmDrvrExtendedCertCheck = loadModConf->iStrmDrvrExtendedCertCheck;
     inst->iStrmDrvrSANPreference = loadModConf->iStrmDrvrSANPreference;
+    inst->iStrmDrvrLookupCRLs = loadModConf->iStrmDrvrLookupCRLs;
     inst->iStrmTlsVerifyDepth = loadModConf->iStrmTlsVerifyDepth;
     inst->bKeepAlive = loadModConf->bKeepAlive;
     inst->iKeepAliveIntvl = loadModConf->iKeepAliveIntvl;
@@ -495,6 +500,7 @@ static rsRetVal addListner(modConfData_t *modConf, instanceConf_t *inst) {
     CHKiRet(tcpsrv.SetDrvrMode(pOurTcpsrv, inst->iStrmDrvrMode));
     CHKiRet(tcpsrv.SetDrvrCheckExtendedKeyUsage(pOurTcpsrv, inst->iStrmDrvrExtendedCertCheck));
     CHKiRet(tcpsrv.SetDrvrPrioritizeSAN(pOurTcpsrv, inst->iStrmDrvrSANPreference));
+    CHKiRet(tcpsrv.SetDrvrLookupCRLs(pOurTcpsrv, inst->iStrmDrvrLookupCRLs));
     CHKiRet(tcpsrv.SetDrvrTlsVerifyDepth(pOurTcpsrv, inst->iStrmTlsVerifyDepth));
     CHKiRet(tcpsrv.SetUseFlowControl(pOurTcpsrv, inst->bUseFlowControl));
     CHKiRet(tcpsrv.SetAddtlFrameDelim(pOurTcpsrv, inst->iAddtlFrameDelim));
@@ -612,6 +618,8 @@ BEGINnewInpInst
             inst->iStrmDrvrExtendedCertCheck = (int)pvals[i].val.d.n;
         } else if (!strcmp(inppblk.descr[i].name, "streamdriver.PrioritizeSAN")) {
             inst->iStrmDrvrSANPreference = (int)pvals[i].val.d.n;
+        } else if (!strcmp(inppblk.descr[i].name, "streamdriver.LookupCRLs")) {
+            inst->iStrmDrvrLookupCRLs = (int)pvals[i].val.d.n;
         } else if (!strcmp(inppblk.descr[i].name, "streamdriver.TlsVerifyDepth")) {
             if (pvals[i].val.d.n >= 2) {
                 inst->iStrmTlsVerifyDepth = (int)pvals[i].val.d.n;
@@ -716,6 +724,7 @@ BEGINbeginCnfLoad
     loadModConf->iStrmDrvrMode = 0;
     loadModConf->iStrmDrvrExtendedCertCheck = 0;
     loadModConf->iStrmDrvrSANPreference = 0;
+    loadModConf->iStrmDrvrLookupCRLs = 0;
     loadModConf->iStrmTlsVerifyDepth = 0;
     loadModConf->bUseFlowControl = 1;
     loadModConf->bKeepAlive = 0;
@@ -814,6 +823,8 @@ BEGINsetModCnf
             loadModConf->iStrmDrvrExtendedCertCheck = (int)pvals[i].val.d.n;
         } else if (!strcmp(modpblk.descr[i].name, "streamdriver.PrioritizeSAN")) {
             loadModConf->iStrmDrvrSANPreference = (int)pvals[i].val.d.n;
+        } else if (!strcmp(modpblk.descr[i].name, "streamdriver.LookupCRLs")) {
+            loadModConf->iStrmDrvrLookupCRLs = (int)pvals[i].val.d.n;
         } else if (!strcmp(modpblk.descr[i].name, "streamdriver.TlsVerifyDepth")) {
             if (pvals[i].val.d.n >= 2) {
                 loadModConf->iStrmTlsVerifyDepth = (int)pvals[i].val.d.n;

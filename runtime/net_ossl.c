@@ -56,6 +56,7 @@ DEFobjCurrIf(glbl) DEFobjCurrIf(net) DEFobjCurrIf(nsd_ptcp)
 void net_ossl_set_ssl_verify_callback(SSL *pSsl, int flags);
 void net_ossl_set_ctx_verify_callback(SSL_CTX *pCtx, int flags);
 void net_ossl_set_bio_callback(BIO *conn);
+void net_ossl_set_lookup_crls_callback(X509_STORE *store);
 int net_ossl_verify_callback(int status, X509_STORE_CTX *store);
 #if OPENSSL_VERSION_NUMBER >= 0x10002000L && !defined(LIBRESSL_VERSION_NUMBER)
 rsRetVal net_ossl_apply_tlscgfcmd(net_ossl_t *pThis, uchar *tlscfgcmd);
@@ -172,6 +173,11 @@ int opensslh_THREAD_cleanup(void) {
 
 
 /*--------------------------------------OpenSSL helpers ------------------------------------------*/
+
+/* openssl/include/internal/common.h: Check if |pre|, which must be a string literal, is a prefix of |str| */
+#define HAS_PREFIX(str, pre) (strncmp(str, pre "", sizeof(pre) - 1) == 0)
+/* openssl/apps/lib/apps.c */
+#define IS_HTTP(uri) ((uri) != NULL  && HAS_PREFIX(uri, OSSL_HTTP_PREFIX))
 
 /* globally initialize OpenSSL
  */
@@ -329,21 +335,48 @@ static rsRetVal net_ossl_osslCtxInit(net_ossl_t *pThis, const SSL_METHOD *method
         net_ossl_lastOpenSSLErrorMsg(NULL, 0, NULL, LOG_ERR, "osslCtxInit", "SSL_CTX_load_verify_locations");
         ABORT_FINALIZE(RS_RET_TLS_CERT_ERR);
     }
+    if (pThis->bLookupCRLs == 1) {
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L && !defined(LIBRESSL_VERSION_NUMBER)
+        /* Get X509_STORE reference */
+        X509_STORE *store = SSL_CTX_get_cert_store(pThis->ctx);
+        /* Will lookup CRL from CDP during certificate verification */
+        net_ossl_set_lookup_crls_callback(store);
+        /* TODO: check load crl functions for alternatives for older versions */
+#endif
+    }
     if (bHaveCRL == 1) {
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L && !defined(LIBRESSL_VERSION_NUMBER)
         // Get X509_STORE reference
         X509_STORE *store = SSL_CTX_get_cert_store(pThis->ctx);
-        if (!X509_STORE_load_file(store, crlFile)) {
-            LogError(0, RS_RET_CRL_INVALID,
-                     "Error: CRL could not be accessed. "
-                     "Check at least: 1) file path is correct, 2) file exist, "
-                     "3) permissions are correct, 4) file content is correct. "
-                     "OpenSSL error info may follow in next messages");
-            net_ossl_lastOpenSSLErrorMsg(NULL, 0, NULL, LOG_ERR, "osslCtxInit", "X509_STORE_load_file");
-            ABORT_FINALIZE(RS_RET_CRL_INVALID);
+        if (IS_HTTP(crlFile)) {
+            X509_CRL *crl = X509_CRL_load_http(crlFile, NULL, NULL, 0 /* timeout */);
+            if (!crl || !X509_STORE_add_crl(store, crl)) {
+                /* Should this be RS_RET_CRL_MISSING and no ABORT? Need more info to determine */
+                LogError(0, RS_RET_CRL_INVALID, "Unable to load CRL from %s, OpenSSL error message may follow.", crlFile);
+                net_ossl_lastOpenSSLErrorMsg(NULL, 0, NULL, LOG_ERR, "osslCtxInit", "X509_CRL_load_http");
+                ABORT_FINALIZE(RS_RET_CRL_INVALID);
+            }
+        } else {
+            if (!X509_STORE_load_file(store, crlFile)) {
+                LogError(0, RS_RET_CRL_INVALID,
+                        "Error: CRL could not be accessed. "
+                        "Check at least: 1) file path is correct, 2) file exist, "
+                        "3) permissions are correct, 4) file content is correct. "
+                        "OpenSSL error info may follow in next messages");
+                net_ossl_lastOpenSSLErrorMsg(NULL, 0, NULL, LOG_ERR, "osslCtxInit", "X509_STORE_load_file");
+                ABORT_FINALIZE(RS_RET_CRL_INVALID);
+            }
         }
+        /* X509_V_FLAG_CRL_CHECK_ALL to enable CRL checking for entire certificate chain */
         X509_STORE_set_flags(store, X509_V_FLAG_CRL_CHECK);
 #else
+        if (IS_HTTP(crlFile)) {
+            /* TODO (if upstreamed): X509_CRL_http_nbio */
+            LogError(0, RS_RET_SYS_ERR,
+                    "Warning: TLS library does not support X509_CRL_load_http"
+                    "(requires OpenSSL 3.x or higher). Cannot use certificate revocation list (CRL) '%s'.",
+                    crlFile);
+        }
     #if OPENSSL_VERSION_NUMBER >= 0x10002000L
         // Get X509_STORE reference
         X509_STORE *store = SSL_CTX_get_cert_store(pThis->ctx);
@@ -1175,6 +1208,105 @@ static rsRetVal net_ossl_ctx_init_cookie(net_ossl_t *pThis) {
 }
 #endif  // OPENSSL_VERSION_NUMBER >= 0x10100000L
 
+/* Get first http URL from a DIST_POINT structure */
+static const char *get_dp_url(DIST_POINT *dp)
+{
+    GENERAL_NAMES *gens;
+    GENERAL_NAME *gen;
+    int i, gtype;
+    ASN1_STRING *uri;
+
+    if (!dp->distpoint || dp->distpoint->type != 0)
+        return NULL;
+    gens = dp->distpoint->name.fullname;
+    for (i = 0; i < sk_GENERAL_NAME_num(gens); i++) {
+        gen = sk_GENERAL_NAME_value(gens, i);
+        uri = GENERAL_NAME_get0_value(gen, &gtype);
+        if (gtype == GEN_URI && ASN1_STRING_length(uri) > 6) {
+            const char *uptr = (const char *)ASN1_STRING_get0_data(uri);
+
+            if (IS_HTTP(uptr)) /* can/should not use HTTPS here */
+                return uptr;
+        }
+    }
+    return NULL;
+}
+
+/*
+ * Look through a CRLDP structure and attempt to find an http URL to
+ * downloads a CRL from.
+ */
+
+static X509_CRL *load_crl_crldp(STACK_OF(DIST_POINT) *crldp)
+{
+    int i;
+    const char *uri = NULL;
+
+    for (i = 0; i < sk_DIST_POINT_num(crldp); i++) {
+        DIST_POINT *dp = sk_DIST_POINT_value(crldp, i);
+        X509_CRL *crl = NULL;
+
+        uri = get_dp_url(dp);
+        if (uri != NULL) {
+            if (IS_HTTP(uri)) {
+                crl = X509_CRL_load_http(uri, NULL, NULL, 0 /* timeout */);
+                if (crl == NULL) {
+                    /* Should this be RS_RET_CRL_MISSING and no ABORT? Need more info to determine */
+                    LogError(0, RS_RET_CRL_INVALID, "Unable to load CRL via CDP from %s, OpenSSL error message may follow.", uri);
+                    net_ossl_lastOpenSSLErrorMsg(NULL, 0, NULL, LOG_ERR, "load_crl", "X509_CRL_load_http");
+                    return NULL;
+                }
+            } else {
+                LogError(0, RS_RET_CRL_INVALID, "Loading CRL via CDP is only supported over plain HTTP (failing URI: %s)", uri);
+                return NULL;
+            }
+            return crl;
+        }
+    }
+    return NULL;
+}
+
+/*
+ * Example of downloading CRLs from CRLDP:
+ * not usable for real world as it always downloads and doesn't cache anything.
+ */
+static STACK_OF(X509_CRL) *net_ossl_lookup_crls_callback(const X509_STORE_CTX *ctx, const X509_NAME *nm __attribute__((unused)))
+{
+    X509 *x;
+    STACK_OF(X509_CRL) *crls = NULL;
+    X509_CRL *crl;
+    STACK_OF(DIST_POINT) *crldp;
+
+    crls = sk_X509_CRL_new_null();
+    if (!crls)
+        return NULL;
+    x = X509_STORE_CTX_get_current_cert(ctx);
+    crldp = X509_get_ext_d2i(x, NID_crl_distribution_points, NULL, NULL);
+    crl = load_crl_crldp(crldp);
+    sk_DIST_POINT_pop_free(crldp, DIST_POINT_free);
+
+    if (crl == NULL || !sk_X509_CRL_push(crls, crl))
+        goto error;
+
+    /* Try to download delta CRL */
+    crldp = X509_get_ext_d2i(x, NID_freshest_crl, NULL, NULL);
+    crl = load_crl_crldp(crldp);
+    sk_DIST_POINT_pop_free(crldp, DIST_POINT_free);
+
+    if (crl != NULL && !sk_X509_CRL_push(crls, crl))
+        goto error;
+
+    
+    /* X509_STORE_add_crl(ctx, crl) for all CRLs to add to cache? */
+
+    return crls;
+
+error:
+    X509_CRL_free(crl);
+    sk_X509_CRL_free(crls);
+    return NULL;
+}
+
 /* ------------------------------ end OpenSSL helpers ------------------------------------------*/
 
 /* ------------------------------ OpenSSL Callback set helpers ---------------------------------*/
@@ -1195,6 +1327,11 @@ void net_ossl_set_bio_callback(BIO *conn) {
     BIO_set_callback(conn, RSYSLOG_BIO_debug_callback);
 #endif  // OPENSSL_VERSION_NUMBER >= 0x10100000L
 }
+
+void net_ossl_set_lookup_crls_callback(X509_STORE *store) {
+    /* Enable CRL lookup from CDP in certificate */
+    X509_STORE_set_lookup_crls_cb(store, net_ossl_lookup_crls_callback);
+}
 /* ------------------------------ End OpenSSL Callback set helpers -----------------------------*/
 
 
@@ -1203,6 +1340,7 @@ BEGINobjConstruct(net_ossl) /* be sure to specify the object type also in END ma
     DBGPRINTF("net_ossl_construct: [%p]\n", pThis);
     pThis->bReportAuthErr = 1;
     pThis->bSANpriority = 0;
+    pThis->bLookupCRLs = 0;
 #if OPENSSL_VERSION_NUMBER >= 0x10100000L
     CHKiRet(net_ossl_init_engine(pThis));
 finalize_it:

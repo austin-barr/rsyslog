@@ -1634,6 +1634,23 @@ finalize_it:
     RETiRet;
 }
 
+/* Set the driver cert extended key usage check setting, for now it is empty wrapper.
+ * TODO: implement GnuTLS version
+ * csiltala, 2025-08-05
+ */
+static rsRetVal SetLookupCRLs(nsd_t __attribute__((unused)) * pNsd, int lookupCRLs) {
+    DEFiRet;
+    if (lookupCRLs != 0) {
+        LogError(0, RS_RET_VALUE_NOT_SUPPORTED,
+                 "error: driver LookupCRLs %d "
+                 "not supported by gtls netstream driver",
+                 lookupCRLs);
+        ABORT_FINALIZE(RS_RET_VALUE_NOT_SUPPORTED);
+    }
+finalize_it:
+    RETiRet;
+}
+
 /* Set the driver tls  verifyDepth
  * alorbach, 2019-12-20
  */
@@ -2368,6 +2385,7 @@ BEGINobjQueryInterface(nsd_gtls)
     pIf->SetGnutlsPriorityString = SetGnutlsPriorityString;
     pIf->SetCheckExtendedKeyUsage = SetCheckExtendedKeyUsage;
     pIf->SetPrioritizeSAN = SetPrioritizeSAN;
+    pIf->SetLookupCRLs = SetLookupCRLs;
     pIf->SetTlsVerifyDepth = SetTlsVerifyDepth;
     pIf->SetTlsCAFile = SetTlsCAFile;
     pIf->SetTlsCRLFile = SetTlsCRLFile;
